@@ -19,7 +19,8 @@ in
     # CHANGE THIS after first boot (passwd)! Numeric so it works on the phosh lockscreen.
     initialPassword = "1234";
     extraGroups = [ "dialout" "feedbackd" "networkmanager" "video" "wheel" ];
-    # openssh.authorizedKeys.keys = [ "ssh-ed25519 AAAA... you@host" ];
+    # Public SSH keys allowed to log in (also used for root in the minimal initrd)
+    openssh.authorizedKeys.keyFiles = [ ./authorized_keys ];
   };
 
   security.sudo.wheelNeedsPassword = lib.mkDefault true;
