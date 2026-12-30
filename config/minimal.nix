@@ -52,9 +52,6 @@ in
     contents = [
       { object = ./authorized_keys; symlink = "/root/.ssh/authorized_keys"; }
       { object = collector; symlink = "/debug-collect.sh"; }
-      # glibc looks for NSS modules in its own store path; without this,
-      # dropbear cannot resolve the user "root" and refuses every login.
-      { object = "${pkgs.glibc.out}/lib/libnss_files.so.2"; symlink = "/lib/libnss_files.so.2"; }
     ];
     tasks = [
       (pkgs.writeText "debug-access-task.rb" ''
