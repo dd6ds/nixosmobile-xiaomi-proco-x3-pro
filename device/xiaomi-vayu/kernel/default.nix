@@ -10,6 +10,7 @@
 { mobile-nixos
 , fetchurl
 , lib
+, buildPackages
 , ...
 }:
 
@@ -29,6 +30,9 @@ mobile-nixos.kernel-builder {
     (map (f: ./patches + "/${f}")
       (lib.filter (lib.hasSuffix ".patch")
         (builtins.attrNames (builtins.readDir ./patches))));
+
+  # Since 6.10 the msm DRM driver generates its register headers with Python.
+  nativeBuildInputs = [ buildPackages.python3 ];
 
   enableRemovingWerror = true;
 
