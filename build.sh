@@ -15,6 +15,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEVICE="xiaomi-vayu"
 VARIANT="${VARIANT:-phosh}"
+PANEL="${PANEL:-tianma}"         # tianma | huaxing
 MN_REV="${MN_REV:-$(tr -d '[:space:]' < "$HERE/mobile-nixos.rev")}"
 MN_REPO="${MN_REPO:-https://github.com/mobile-nixos/mobile-nixos.git}"
 OUT_DIR="${OUT_DIR:-$HERE/out}"
@@ -35,6 +36,7 @@ usage() {
   cat <<EOF
 Options:
   -v, --variant NAME   phosh (default) | minimal
+  -p, --panel NAME     tianma (default) | huaxing  (display panel of your phone)
   -r, --rev REV        mobile-nixos git revision/branch (default: $(cat "$HERE/mobile-nixos.rev"))
   -o, --out DIR        output directory (default: ./out)
   -m, --mode MODE      auto | native | emulated | cross   (default: auto)
@@ -47,6 +49,7 @@ EOF
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -v|--variant) VARIANT="$2"; shift 2 ;;
+    -p|--panel)   PANEL="$2"; shift 2 ;;
     -r|--rev)     MN_REV="$2"; shift 2 ;;
     -o|--out)     OUT_DIR="$2"; shift 2 ;;
     -m|--mode)    BUILD_MODE="$2"; shift 2 ;;
@@ -57,6 +60,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -f "$HERE/config/$VARIANT.nix" ]] || die "Unknown variant '$VARIANT' (config/$VARIANT.nix missing)"
+[[ "$PANEL" == tianma || "$PANEL" == huaxing ]] || die "Unknown panel '$PANEL' (tianma or huaxing)"
 
 # --------------------------------------------------------------------------
 # Optional: re-run this script inside a Nix container
@@ -68,7 +72,7 @@ if [[ $USE_DOCKER -eq 1 ]]; then
   exec "$engine" run --rm -i \
     -v "$HERE:/work" -w /work \
     -v nixosmobile-nix-store:/nix \
-    -e VARIANT="$VARIANT" -e MN_REV="$MN_REV" -e MN_REPO="$MN_REPO" \
+    -e VARIANT="$VARIANT" -e PANEL="$PANEL" -e MN_REV="$MN_REV" -e MN_REPO="$MN_REPO" \
     -e BUILD_MODE="$BUILD_MODE" -e ZSTD_LEVEL="$ZSTD_LEVEL" -e SPLIT_SIZE="$SPLIT_SIZE" \
     -e NIX_CONFIG=$'experimental-features = nix-command flakes\nsandbox = false\nfilter-syscalls = false\nmax-jobs = auto' \
     docker.io/nixos/nix:latest \
@@ -129,11 +133,12 @@ cp -r "$HERE/config"         "$MN_DIR/vayu"
 # --------------------------------------------------------------------------
 # Build
 # --------------------------------------------------------------------------
-c_info "Building variant '$VARIANT' (mode: $BUILD_MODE) — this takes a while"
-RESULT="$WORK_DIR/result-$VARIANT"
+c_info "Building variant '$VARIANT', panel '$PANEL' (mode: $BUILD_MODE) — this takes a while"
+RESULT="$WORK_DIR/result-$VARIANT-$PANEL"
 ( cd "$MN_DIR" && nix-build vayu \
     --argstr device "$DEVICE" \
     --argstr variant "$VARIANT" \
+    --argstr panel "$PANEL" \
     -A outputs.android-fastboot-images \
     --keep-going \
     -o "$RESULT" \
@@ -143,7 +148,7 @@ RESULT="$WORK_DIR/result-$VARIANT"
 # Package
 # --------------------------------------------------------------------------
 STAMP="$(date -u +%Y%m%d-%H%M)"
-NAME="nixos-vayu-$VARIANT-$STAMP"
+NAME="nixos-vayu-$VARIANT-$PANEL-$STAMP"
 PKG="$OUT_DIR/$NAME"
 mkdir -p "$PKG"
 c_info "Packaging into $PKG"
@@ -167,6 +172,7 @@ chmod +x "$PKG/flash.sh"
 cat > "$PKG/build-info.txt" <<EOF
 device:            $DEVICE (Xiaomi POCO X3 Pro)
 variant:           $VARIANT
+panel:             $PANEL
 built (UTC):       $STAMP
 build mode:        $BUILD_MODE on $host_arch
 mobile-nixos:      $MN_COMMIT

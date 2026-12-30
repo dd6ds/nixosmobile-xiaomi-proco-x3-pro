@@ -7,9 +7,10 @@ Build-Skripte, Flash-Skript und ein GitHub-Actions-Workflow, der per Klick ein
 **Xiaomi POCO X3 Pro** (Codename **vayu**, Snapdragon 860 / SM8150) baut.
 
 > ⚠️ **Experimenteller, inoffizieller Port.** vayu wird vom offiziellen Mobile NixOS nicht unterstützt.
-> Dieses Repo bringt eine eigene Gerätedefinition mit, basierend auf den Hardwaredaten des
-> [postmarketOS-Ports](https://wiki.postmarketos.org/wiki/Xiaomi_POCO_X3_Pro_(xiaomi-vayu))
-> (Mainline-Kernel `sm8150-mainline` 6.4, Device Tree `sm8150-xiaomi-vayu`, Firmware-Layout).
+> Dieses Repo bringt eine eigene Gerätedefinition mit. Kernel (7.0, qualcomm-sm8150 mit
+> den vayu-Patches), Firmware und Boot-Parameter stammen aus dem
+> [Tuxphone-Port für vayu](https://github.com/dd6ds/Poco_X3_Pro-tux-phone), der auf diesem
+> Telefon läuft; die boot.img-Offsets aus dem postmarketOS-Port.
 > Das Flashen **löscht die userdata-Partition**. Vorher sichern und nur weitermachen,
 > wenn du weißt, wie man das Stock-ROM per fastboot zurückspielt.
 
@@ -24,8 +25,10 @@ Build-Skripte, Flash-Skript und ein GitHub-Actions-Workflow, der per Klick ein
 ├── mobile-nixos.rev            # gepinnter mobile-nixos-Commit (reproduzierbare Builds)
 ├── device/xiaomi-vayu/         # Mobile-NixOS-Gerätedefinition
 │   ├── default.nix             #   boot.img-Layout, USB-Gadget, SoC, Firmware
-│   ├── kernel/default.nix      #   Kernel-Quelle (sm8150-mainline, gepinnt + sha512)
-│   ├── kernel/config.aarch64   #   Kernel-Konfiguration (von postmarketOS)
+│   ├── kernel/default.nix      #   Kernel-Quelle (qualcomm-sm8150 7.0, gepinnt + sha512)
+│   ├── kernel/patches/         #   vayu-Patches (aus dem Tuxphone-Port)
+│   ├── kernel/*.config         #   Config-Basis + Fragmente → config.aarch64
+│   ├── qcom-services.nix       #   qrtr-ns, rmtfs, pd-mapper, tqftpserv (Modem/WLAN)
 │   └── firmware/default.nix    #   proprietäre Firmware (GPU, DSP, Modem, WLAN, Touch)
 ├── config/
 │   ├── default.nix             # Einstieg, wählt die Variante
@@ -64,6 +67,7 @@ flowchart LR
    | Eingabe | Bedeutung |
    |---|---|
    | `variant` | `phosh` (Touch-Oberfläche) oder `minimal` (ohne GUI, zum Inbetriebnehmen/Debuggen) |
+   | `panel` | `tianma` oder `huaxing` – das Display-Panel deines Telefons. Das falsche ergibt einen schwarzen Bildschirm |
    | `mobile_nixos_rev` | leer = Commit aus `mobile-nixos.rev`, oder ein Branch/Commit |
    | `runner` | `ubuntu-24.04-arm` = nativ aarch64, schnell (kostenlos für **öffentliche** Repos). `ubuntu-24.04` = Cross-Compile auf x86, geht überall, dauert aber viele Stunden |
    | `release` | Ergebnis als (Pre-)Release veröffentlichen |
@@ -87,6 +91,7 @@ ca. **30–40 GB freier Speicher**.
 ```bash
 ./build.sh                  # Variante phosh
 ./build.sh -v minimal       # Debug-Variante
+./build.sh -p huaxing       # Telefon mit Huaxing-Panel (Standard: tianma)
 ./build.sh -r development   # neuestes mobile-nixos statt des gepinnten Commits
 ./build.sh --docker         # ohne lokales Nix: baut im nixos/nix-Container
 ```
@@ -153,9 +158,10 @@ stellt das fastboot-ROM auch `dtbo` wieder her.
   Namen in `.github/workflows/build.yml` bei den `variant`-Optionen ergänzen.
 - **mobile-nixos aktualisieren:** neuen Commit in `mobile-nixos.rev` eintragen
   (vorher mit `-r <commit>` bzw. der Workflow-Eingabe testen).
-- **Kernel:** `device/xiaomi-vayu/kernel/default.nix` (Quelle + sha512) und `config.aarch64`.
-  Die Werte folgen postmarketOS' `linux-postmarketos-qcom-sm8150`; wenn pmaports dort
-  aktualisiert, Commit, Hash und Config von dort übernehmen.
+- **Kernel:** Quelle + sha512 in `device/xiaomi-vayu/kernel/default.nix`, Patches in
+  `kernel/patches/`. Die Config wird erzeugt – `config-sm8150.aarch64`, `vayu.config`
+  (Tuxphone-Fragment) oder `nixos.config` ändern, dann
+  `scripts/make-kernel-config.sh --docker` ausführen, das schreibt `config.aarch64` neu.
 
 Nach dem ersten Start lässt sich das System auch direkt auf dem Telefon mit einer
 normalen NixOS-Konfiguration ändern – oder man baut das Image neu und flasht mit
@@ -163,15 +169,24 @@ normalen NixOS-Konfiguration ändern – oder man baut das Image neu und flasht 
 
 ## 5. Status & Fehlersuche
 
-Was zu erwarten ist (abgeleitet vom postmarketOS-Port; **dieser NixOS-Build ist noch
-nicht auf echter Hardware getestet**): Anzeige über simple-framebuffer, Touchscreen, USB,
-Tasten; WLAN/GPU/Modem hängen vom Stand von Firmware und Kernel ab. Bluetooth-Firmware
-ist nicht enthalten. Kamera, Audio und Telefonie funktionieren eher nicht.
+Kernel und Firmware sind die, mit denen Tuxphone auf diesem Telefon läuft (Anzeige,
+Touch, WLAN, Ton, Telefonie, SMS, Kameras). **Der NixOS-Build selbst ist noch nicht auf
+echter Hardware getestet.** Noch nicht aus Tuxphone übernommen: ALSA-UCM-Audioprofil,
+Anruf-Audio-Dienst, gepatchter ModemManager und Kamera-Tuning-Dateien.
+
+> **Display-Panel:** Das POCO X3 Pro gibt es mit Tianma- oder Huaxing-Panel. Das Image
+> wird für eines gebaut (`panel`-Eingabe / `-p`). Falsches Panel = schwarzer Bildschirm
+> nach dem POCO-Logo; das andere bauen und mit `./flash.sh --boot-only` flashen.
+
+> **Von Tuxphone (U-Boot) kommend:** Mobile NixOS ersetzt U-Boot in `boot` und das
+> System in `userdata`. Fastboot (Leiser + Power) geht weiterhin. Zurück zu Tuxphone:
+> dessen `flash.sh --panel <panel>` ausführen.
 
 | Problem | Versuch |
 |---|---|
 | Bootloop zurück in fastboot | `./flash.sh --boot-only --erase-dtbo` |
-| Schwarzer Bildschirm / hängt beim Booten | mit `-v minimal` bauen, per USB verbinden: Host `ip addr add 172.16.42.2/24 dev <usb-iface>`, dann `ssh root@172.16.42.1` (Stage-1, ohne Passwort!) |
+| Schwarz nach dem POCO-Logo | falsches Panel? das andere `panel` bauen und `./flash.sh --boot-only` |
+| Weiter schwarz / hängt beim Booten | mit `-v minimal` bauen, per USB verbinden: Host `ip addr add 172.16.42.2/24 dev <usb-iface>`, dann `ssh root@172.16.42.1` (Stage-1, ohne Passwort!) |
 | Kernel baut nicht mit neuerem Compiler | älteren `mobile-nixos.rev` pinnen (älteres nixpkgs/GCC) oder Kernel-Commit aktualisieren |
 | ARM-Runner nicht verfügbar | `runner: ubuntu-24.04` oder self-hosted Runner verwenden |
 | Speicher voll in der CI | der Workflow räumt bereits ca. 20 GB frei; `minimal` oder größeren Runner nutzen |
@@ -180,5 +195,5 @@ ist nicht enthalten. Kamera, Audio und Telefonie funktionieren eher nicht.
 
 - [Mobile NixOS](https://github.com/mobile-nixos/mobile-nixos) (MIT)
 - [postmarketOS pmaports](https://gitlab.com/postmarketOS/pmaports) – Gerätedaten für vayu
-- [sm8150-mainline/linux](https://gitlab.com/sm8150-mainline/linux) (GPL-2.0)
-- [adomerle/firmware-xiaomi-vayu](https://gitlab.com/adomerle/firmware-xiaomi-vayu) – proprietäre Firmware ohne Weitergabelizenz. Das gebaute `system.img` enthält sie, ein öffentliches Release verteilt sie also weiter; mit `release: false` lässt sich das vermeiden.
+- [qualcomm-sm8150/linux](https://gitlab.postmarketos.org/soc/qualcomm-sm8150/linux) (GPL-2.0) und der [Tuxphone-vayu-Port](https://github.com/dd6ds/Poco_X3_Pro-tux-phone) (Patches)
+- [alinasrullayev/firmware-xiaomi-vayu](https://gitlab.com/alinasrullayev/firmware-xiaomi-vayu) – proprietäre Firmware ohne Weitergabelizenz. Das gebaute `system.img` enthält sie, ein öffentliches Release verteilt sie also weiter; mit `release: false` lässt sich das vermeiden.

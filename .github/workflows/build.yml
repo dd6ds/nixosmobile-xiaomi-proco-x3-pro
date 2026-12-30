@@ -8,6 +8,11 @@ on:
         type: choice
         options: [phosh, minimal]
         default: phosh
+      panel:
+        description: "Display panel (wrong one = black screen)"
+        type: choice
+        options: [tianma, huaxing]
+        default: tianma
       mobile_nixos_rev:
         description: "mobile-nixos revision/branch (empty = pinned in mobile-nixos.rev)"
         type: string
@@ -26,12 +31,12 @@ permissions:
   contents: write
 
 concurrency:
-  group: build-${{ inputs.variant }}
+  group: build-${{ inputs.variant }}-${{ inputs.panel }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: vayu-${{ inputs.variant }}
+    name: vayu-${{ inputs.variant }}-${{ inputs.panel }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 360
 
@@ -61,9 +66,10 @@ jobs:
       - name: Build image
         env:
           VARIANT: ${{ inputs.variant }}
+          PANEL: ${{ inputs.panel }}
           MN_REV_INPUT: ${{ inputs.mobile_nixos_rev }}
         run: |
-          args=(-v "$VARIANT" -o "$GITHUB_WORKSPACE/out")
+          args=(-v "$VARIANT" -p "$PANEL" -o "$GITHUB_WORKSPACE/out")
           [ -n "$MN_REV_INPUT" ] && args+=(-r "$MN_REV_INPUT")
           ./build.sh "${args[@]}"
           pkg="$(ls -d out/nixos-vayu-* | head -1)"
@@ -95,7 +101,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.PKG_NAME }}
-          name: "Mobile NixOS vayu — ${{ inputs.variant }} (${{ github.run_number }})"
+          name: "Mobile NixOS vayu — ${{ inputs.variant }} / ${{ inputs.panel }} (${{ github.run_number }})"
           prerelease: true
           body_path: ${{ env.PKG }}/build-info.txt
           files: ${{ env.PKG }}/*

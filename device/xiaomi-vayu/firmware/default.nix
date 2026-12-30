@@ -1,6 +1,7 @@
 #
-# Proprietary firmware for the POCO X3 Pro, laid out like postmarketOS'
-# firmware-xiaomi-vayu package. Source: https://gitlab.com/adomerle/firmware-xiaomi-vayu
+# Proprietary firmware for the POCO X3 Pro, the same set the Tuxphone port
+# uses (gitlab.com/alinasrullayev/firmware-xiaomi-vayu). The device tree of
+# kernel 7.0 expects qcom/sm8150/Xiaomi/vayu (capital X).
 #
 { lib
 , fetchurl
@@ -8,10 +9,10 @@
 }:
 
 let
-  rev = "2dc9790c669041385d364d3fcee092545534f88d";
+  rev = "9240ae83a70189c7513666a245a72de2c7aaf698";
   src = fetchurl {
-    url = "https://gitlab.com/adomerle/firmware-xiaomi-vayu/-/archive/${rev}/firmware-xiaomi-vayu-${rev}.tar.gz";
-    sha512 = "19cdb00dec5e59585eb50787300ed897a2c3a1d6956e8729f248e449ec1af29d39b4bee5251d56f803cd3121560d1ff61e8332e9d080dd6aee2792ae075eda11";
+    url = "https://gitlab.com/alinasrullayev/firmware-xiaomi-vayu/-/archive/${rev}/firmware-xiaomi-vayu-${rev}.tar.gz";
+    sha512 = "dc94db8d3988c9c7cf64abea0801488e08f528cb6cc7693954f025d160347be8d900823461b3b51bee553f1876b093e8a87dc04ca9b648f82b5609feea2ec57a";
   };
 in
 runCommand "xiaomi-vayu-firmware" {
@@ -20,20 +21,13 @@ runCommand "xiaomi-vayu-firmware" {
   meta.license = lib.licenses.unfree;
 } ''
   tar xzf $src
-  cd firmware-xiaomi-vayu-${rev}
+  cd firmware-xiaomi-vayu-${rev}/lib/firmware
 
   fw=$out/lib/firmware
-  mkdir -p $fw/qcom/sm8150/vayu $fw/ath10k/WCN3990/hw1.0
-
-  # DSPs, modem, wlan (paths referenced by sm8150-xiaomi-vayu.dts)
-  install -m644 adsp* cdsp* modem* wlanmdsp.mbn -t $fw/qcom/sm8150/vayu/
-
-  # Adreno 640 GPU + IPA
-  install -m644 qcom/* -t $fw/qcom/
-
-  # Novatek touchscreen
-  install -m644 j20s_novatek_ts* -t $fw/
-
-  # WCN3990 wifi board files (device specific, override linux-firmware)
-  install -m644 board-2.bin firmware-5.bin -t $fw/ath10k/WCN3990/hw1.0/
+  mkdir -p $fw
+  # GPU (a630_sqe, a640_gmu), Bluetooth (qca), touchscreen (novatek),
+  # Wi-Fi board files (ath10k, vendor version: linux-firmware's crashes here)
+  cp -r qcom qca novatek ath10k $fw/
+  # Path used by the kernel 7.0 device tree
+  mv $fw/qcom/sm8150/xiaomi $fw/qcom/sm8150/Xiaomi
 ''

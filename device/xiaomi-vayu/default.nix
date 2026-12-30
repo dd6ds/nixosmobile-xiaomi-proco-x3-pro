@@ -1,22 +1,36 @@
 #
 # Mobile NixOS device definition: Xiaomi POCO X3 Pro (vayu), Snapdragon 860 (SM8150)
 #
-# Not part of upstream Mobile NixOS. Hardware data (kernel, DTB, boot.img
-# offsets, firmware layout) is taken from the postmarketOS port
-# (pmaports: device-xiaomi-vayu, linux-postmarketos-qcom-sm8150, firmware-xiaomi-vayu).
+# Not part of upstream Mobile NixOS. Kernel, patches, firmware and boot
+# parameters follow the Tuxphone port (github.com/dd6ds/Poco_X3_Pro-tux-phone),
+# which boots on this phone; boot.img offsets follow postmarketOS.
 #
 { config, lib, pkgs, ... }:
 
 let
   inherit (lib) mkDefault mkOption types;
+  cfg = config.mobile.device.vayu;
 in
 {
-  # Upstream Mobile NixOS has no SM8150 SoC entry, so we declare one here.
+  imports = [
+    ./qcom-services.nix
+  ];
+
   options.mobile.hardware.socs.qualcomm-sm8150.enable = mkOption {
     type = types.bool;
     default = false;
     internal = true;
     description = "Enable when SOC is Qualcomm SM8150";
+  };
+
+  options.mobile.device.vayu.panel = mkOption {
+    type = types.enum [ "tianma" "huaxing" ];
+    default = "tianma";
+    description = ''
+      Display panel of this phone. Both exist in the POCO X3 Pro; the wrong one
+      gives a black screen. Settings → About → "Display" in MIUI, or try the
+      other one.
+    '';
   };
 
   config = {
@@ -40,24 +54,34 @@ in
     mobile.boot.stage-1.kernel = {
       package = pkgs.callPackage ./kernel { };
       modular = true;
-      # Personal build: warn instead of failing on kernel config differences.
       useStrictKernelConfig = mkDefault false;
     };
+
+    boot.kernelParams = [
+      # The camera clock controller probes late, so rpmhpd would keep its
+      # boot-time votes; the modem then crashes on its first wake-up.
+      "fw_devlink.sync_state=timeout"
+      "console=tty0"
+    ];
 
     # ---- Firmware --------------------------------------------------------
     hardware.enableRedistributableFirmware = true;
     mobile.device.firmware = pkgs.callPackage ./firmware { };
     mobile.device.enableFirmware = true;
 
-    # GPU + touchscreen firmware are needed early (non-modular DRM_MSM).
+    # GPU + touchscreen firmware are needed early (DRM_MSM and touch are built in).
     mobile.boot.stage-1.firmware = [
       (pkgs.runCommand "vayu-initrd-firmware" { } ''
-        mkdir -p $out/lib/firmware/qcom
         fw=${config.mobile.device.firmware}/lib/firmware
-        cp -v $fw/qcom/a630_sqe.fw $fw/qcom/a640_gmu.bin $fw/qcom/a640_zap.* $out/lib/firmware/qcom/
-        cp -v $fw/j20s_novatek_ts_fw*.bin $out/lib/firmware/
+        mkdir -p $out/lib/firmware/qcom/sm8150/Xiaomi/vayu $out/lib/firmware/novatek
+        cp -v $fw/qcom/a630_sqe.fw $fw/qcom/a640_gmu.bin $out/lib/firmware/qcom/
+        cp -v $fw/qcom/sm8150/Xiaomi/vayu/a640_zap.mbn $out/lib/firmware/qcom/sm8150/Xiaomi/vayu/
+        cp -v $fw/novatek/j20s_novatek_ts* $out/lib/firmware/novatek/
       '')
     ];
+
+    # Adreno 640: tiled rendering (GMEM) hangs the GPU, render to sysmem.
+    environment.variables.FD_MESA_DEBUG = "sysmem";
 
     # ---- Android boot image ---------------------------------------------
     mobile.system.type = "android";
@@ -66,7 +90,7 @@ in
       # vayu is a non-A/B device with a dedicated recovery partition.
       ab_partitions = false;
       # The rootfs does not fit "system" (dynamic "super" partition);
-      # like postmarketOS, it is flashed to "userdata".
+      # like postmarketOS and Tuxphone, it is flashed to "userdata".
       system_partition_destination = "userdata";
       bootimg.flash = {
         offset_base = "0x00000000";
@@ -77,7 +101,7 @@ in
         pagesize = "4096";
       };
       appendDTB = [
-        "dtbs/qcom/sm8150-xiaomi-vayu.dtb"
+        "dtbs/qcom/sm8150-xiaomi-vayu-${cfg.panel}.dtb"
       ];
     };
 
