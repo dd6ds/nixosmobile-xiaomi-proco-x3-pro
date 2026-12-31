@@ -185,7 +185,7 @@ the call-audio service, the patched ModemManager and the camera tuning files.
 |---|---|
 | Bootloop back into fastboot | `./flash.sh --boot-only --erase-dtbo` |
 | Black screen after the POCO logo | wrong panel? build the other `panel` and `./flash.sh --boot-only` |
-| Still black / stuck at boot | build `-v minimal`, connect via USB: host `ip addr add 172.16.42.2/24 dev <usb-iface>`, then `ssh root@172.16.42.1` (stage-1, no password!) |
+| Still black / stuck at boot | build `-v minimal`, then `scripts/debug-bootimg.sh boot.img debug.img` and `fastboot boot debug.img`; the kernel log is at `http://172.16.42.1:22/report.txt` (USB network, host 172.16.42.2/24) |
 | Kernel fails to build with a newer compiler | pin an older `mobile-nixos.rev` (older nixpkgs/GCC) or update the kernel commit |
 | `cachix/install-nix-action` / ARM runner unavailable | use `runner: ubuntu-24.04` or a self-hosted runner |
 | Disk full in CI | the workflow already frees ~20 GB; use `minimal` or a bigger runner |

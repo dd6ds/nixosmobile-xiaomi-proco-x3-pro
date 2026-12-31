@@ -186,7 +186,7 @@ Anruf-Audio-Dienst, gepatchter ModemManager und Kamera-Tuning-Dateien.
 |---|---|
 | Bootloop zurück in fastboot | `./flash.sh --boot-only --erase-dtbo` |
 | Schwarz nach dem POCO-Logo | falsches Panel? das andere `panel` bauen und `./flash.sh --boot-only` |
-| Weiter schwarz / hängt beim Booten | mit `-v minimal` bauen, per USB verbinden: Host `ip addr add 172.16.42.2/24 dev <usb-iface>`, dann `ssh root@172.16.42.1` (Stage-1, ohne Passwort!) |
+| Weiter schwarz / hängt beim Booten | mit `-v minimal` bauen, dann `scripts/debug-bootimg.sh boot.img debug.img` und `fastboot boot debug.img`; das Kernel-Log liegt unter `http://172.16.42.1:22/report.txt` (USB-Netzwerk, Host 172.16.42.2/24) |
 | Kernel baut nicht mit neuerem Compiler | älteren `mobile-nixos.rev` pinnen (älteres nixpkgs/GCC) oder Kernel-Commit aktualisieren |
 | ARM-Runner nicht verfügbar | `runner: ubuntu-24.04` oder self-hosted Runner verwenden |
 | Speicher voll in der CI | der Workflow räumt bereits ca. 20 GB frei; `minimal` oder größeren Runner nutzen |
