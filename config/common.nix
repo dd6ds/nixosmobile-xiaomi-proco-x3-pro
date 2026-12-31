@@ -27,7 +27,15 @@ in
 
   networking.networkmanager.enable = true;
 
-  # SSH over WiFi
+  # USB networking also in the running system: the phone is 172.16.42.1 on the
+  # USB cable (computer: 172.16.42.2/24), reachable with ssh nixos@172.16.42.1
+  # using the keys in config/authorized_keys. Handy without Wi-Fi or keyboard.
+  mobile.boot.stage-1.usb.enable = true;
+  mobile.boot.stage-1.networking.enable = true;
+  networking.networkmanager.unmanaged = [ "usb0" "rndis0" ];
+  networking.interfaces.usb0.ipv4.addresses = [ { address = "172.16.42.1"; prefixLength = 24; } ];
+
+  # SSH over Wi-Fi or USB
   services.openssh = {
     enable = true;
     settings.PermitRootLogin = "no";
