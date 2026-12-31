@@ -62,7 +62,6 @@ in
       # The camera clock controller probes late, so rpmhpd would keep its
       # boot-time votes; the modem then crashes on its first wake-up.
       "fw_devlink.sync_state=timeout"
-      "console=tty0"
     ];
 
     # ---- Firmware --------------------------------------------------------
