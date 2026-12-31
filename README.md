@@ -171,7 +171,11 @@ NixOS configuration – or you rebuild the image and use `--boot-only` / full fl
 The kernel and firmware are the ones that run Tuxphone on this phone (display,
 touch, Wi-Fi, sound, calls, SMS, cameras). **This NixOS build itself is still
 untested on hardware.** Not ported yet from Tuxphone: the ALSA UCM audio profile,
-the call-audio service, the patched ModemManager and the camera tuning files.
+the call-audio service, and the patched ModemManager.
+
+**Cameras:** use the **Camera** app (GNOME Snapshot); it uses libcamera with the
+Tuxphone tuning files (image computed on the GPU, no autofocus). Megapixels from
+the Mobile NixOS example does not support this phone. `cam -l` lists the cameras.
 
 > **Display panel:** the POCO X3 Pro ships with a Tianma or a Huaxing panel. The
 > image is built for one (`panel` input / `-p`). Wrong panel = black screen after

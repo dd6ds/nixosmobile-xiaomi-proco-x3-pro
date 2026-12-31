@@ -172,7 +172,12 @@ normalen NixOS-Konfiguration ändern – oder man baut das Image neu und flasht 
 Kernel und Firmware sind die, mit denen Tuxphone auf diesem Telefon läuft (Anzeige,
 Touch, WLAN, Ton, Telefonie, SMS, Kameras). **Der NixOS-Build selbst ist noch nicht auf
 echter Hardware getestet.** Noch nicht aus Tuxphone übernommen: ALSA-UCM-Audioprofil,
-Anruf-Audio-Dienst, gepatchter ModemManager und Kamera-Tuning-Dateien.
+Anruf-Audio-Dienst, und gepatchter ModemManager.
+
+**Kameras:** die App **Kamera** (GNOME Snapshot) verwenden; sie nutzt libcamera mit
+den Tuning-Dateien aus Tuxphone (Bild wird auf der GPU berechnet, kein Autofokus).
+Megapixels aus der Mobile-NixOS-Vorlage unterstützt dieses Telefon nicht. `cam -l`
+listet die Kameras.
 
 > **Display-Panel:** Das POCO X3 Pro gibt es mit Tianma- oder Huaxing-Panel. Das Image
 > wird für eines gebaut (`panel`-Eingabe / `-p`). Falsches Panel = schwarzer Bildschirm

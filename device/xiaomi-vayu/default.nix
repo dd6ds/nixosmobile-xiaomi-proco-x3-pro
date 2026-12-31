@@ -14,6 +14,7 @@ in
 {
   imports = [
     ./qcom-services.nix
+    ./camera.nix
   ];
 
   options.mobile.hardware.socs.qualcomm-sm8150.enable = mkOption {

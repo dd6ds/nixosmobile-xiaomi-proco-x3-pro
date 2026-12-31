@@ -104,7 +104,10 @@ bb httpd -p 22 -h \$L/www
       echo "== modprobe.log"; bb cat www/modprobe.log 2>&1
       echo "== failed units"; bb chroot \$R /run/current-system/sw/bin/systemctl --failed --no-pager 2>&1 | bb head -30
       echo "== ps";       bb ps 2>&1 | bb head -80
-      echo "== journal";  bb chroot \$R /run/current-system/sw/bin/journalctl -b --no-pager -o short-monotonic 2>&1 | bb tail -400
+      echo "== phosh";    bb chroot \$R /run/current-system/sw/bin/systemctl status phosh display-manager --no-pager -l 2>&1 | bb head -60
+      echo "== journal phosh/phoc"; bb chroot \$R /run/current-system/sw/bin/journalctl -b --no-pager -o short-monotonic -u phosh -u display-manager 2>&1 | bb tail -150
+      echo "== journal grep"; bb chroot \$R /run/current-system/sw/bin/journalctl -b --no-pager -o short-monotonic 2>&1 | bb grep -iE "phoc|phosh|wlr|egl|mesa|gbm|freedreno|msm|drm|gmu|zap|a6xx|adreno|firmware" | bb tail -150
+      echo "== journal";  bb chroot \$R /run/current-system/sw/bin/journalctl -b --no-pager -o short-monotonic 2>&1 | bb tail -300
       echo "== dmesg";    bb dmesg 2>&1
     } > www/report.new 2>&1
     bb mv www/report.new www/report.txt
