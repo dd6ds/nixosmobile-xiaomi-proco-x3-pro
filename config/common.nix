@@ -35,6 +35,12 @@ in
   networking.networkmanager.unmanaged = [ "usb0" "rndis0" ];
   networking.interfaces.usb0.ipv4.addresses = [ { address = "172.16.42.1"; prefixLength = 24; } ];
 
+  # Bluetooth (BlueZ). Without it the switch in Settings does nothing.
+  hardware.bluetooth = {
+    enable = true;
+    powerOnBoot = true;
+  };
+
   # SSH over Wi-Fi or USB
   services.openssh = {
     enable = true;
