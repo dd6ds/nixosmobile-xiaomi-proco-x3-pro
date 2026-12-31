@@ -13,6 +13,7 @@
 #
 #   scripts/debug-bootimg.sh IN.img OUT.img ["extra kernel args" | "=full cmdline"]
 #   fastboot boot OUT.img
+#   KERNEL_FROM=other/boot.img ...   use the kernel of another build with this initrd
 #
 set -euo pipefail
 IN="$1"; OUT="$2"; EXTRA_ARGS="${3:-}"
@@ -27,7 +28,14 @@ assert hv == 0, "only boot image header v0 supported"
 pad = lambda n: (n + ps - 1) // ps * ps
 koff = ps; roff = koff + pad(ks)
 open(sys.argv[2] + '/header', 'wb').write(d[:ps])
-open(sys.argv[2] + '/kernel', 'wb').write(d[koff:koff + ks])
+import os
+kimg = os.environ.get('KERNEL_FROM')   # take kernel (+ appended DTB) from another boot.img
+if kimg:
+    k = open(kimg, 'rb').read()
+    kks = struct.unpack('<I', k[8:12])[0]; kps = struct.unpack('<I', k[36:40])[0]
+    open(sys.argv[2] + '/kernel', 'wb').write(k[kps:kps + kks])
+else:
+    open(sys.argv[2] + '/kernel', 'wb').write(d[koff:koff + ks])
 open(sys.argv[2] + '/ramdisk.gz', 'wb').write(d[roff:roff + rs])
 EOF
 
@@ -52,27 +60,57 @@ L=/run/dbg
 \$E/bin/busybox mkdir -p \$L/lib \$L/www
 \$E/bin/busybox cp -L \$E/bin/busybox \$L/busybox
 \$E/bin/busybox cp -L \$E/lib/* \$L/lib/
-bb() { \$L/lib/ld-linux-aarch64.so.1 --library-path \$L/lib \$L/busybox "\$@"; }
-echo "debug hook started" > \$L/www/report.txt
+cd \$L   # the real system may mount a fresh /run over this one: keep using it via the cwd
+bb() { ./lib/ld-linux-aarch64.so.1 --library-path ./lib ./busybox "\$@"; }
+echo "debug hook started" > www/report.txt
 bb httpd -p 22 -h \$L/www
 (
+  bb mkdir -p p
   while true; do
+    # After the switch to the real system our root is still the old initrd:
+    # look at the real system through our own /proc and /proc/1/root.
+    [ -e p/1 ] || bb mount -t proc proc p
+    R=p/1/root
     {
-      echo "== uptime";   bb cat /proc/uptime
-      echo "== root";     bb ls -la / 2>&1 | bb head -30
-      echo "== cmdline";  bb cat /proc/cmdline
-      echo "== drm";      bb ls -la /sys/class/drm 2>&1
-      for c in /sys/class/drm/card*-*; do echo "\$c: status=\$(bb cat \$c/status 2>&1) enabled=\$(bb cat \$c/enabled 2>&1) dpms=\$(bb cat \$c/dpms 2>&1)"; done
-      echo "== fb";       bb ls -la /dev/fb* /dev/dri 2>&1; bb cat /proc/fb 2>&1
-      echo "== backlight"; for b in /sys/class/backlight/*; do echo "\$b: \$(bb cat \$b/brightness 2>&1)/\$(bb cat \$b/max_brightness 2>&1) bl_power=\$(bb cat \$b/bl_power 2>&1)"; done
-      echo "== deferred"; bb cat /sys/kernel/debug/devices_deferred 2>&1 || { bb mount -t debugfs none /sys/kernel/debug 2>/dev/null; bb cat /sys/kernel/debug/devices_deferred 2>&1; }
-      echo "== ps";       bb ps 2>&1
+      echo "== uptime";   bb cat p/uptime
+      echo "== system";   bb ls -la \$R/run/current-system 2>&1 | bb head -3
+      echo "== cmdline";  bb cat p/cmdline
+      echo "== drm";      bb ls -la \$R/sys/class/drm 2>&1
+      for c in \$R/sys/class/drm/card*-*; do echo "\$c: status=\$(bb cat \$c/status 2>&1) enabled=\$(bb cat \$c/enabled 2>&1) dpms=\$(bb cat \$c/dpms 2>&1)"; done
+      echo "== fb";       bb ls -la \$R/dev/fb* \$R/dev/dri 2>&1; bb cat p/fb 2>&1
+      echo "== backlight"; for b in \$R/sys/class/backlight/*; do echo "\$b: \$(bb cat \$b/brightness 2>&1)/\$(bb cat \$b/max_brightness 2>&1) bl_power=\$(bb cat \$b/bl_power 2>&1)"; done
+      echo "== modules";  bb cat p/modules 2>&1 | bb cut -d' ' -f1 | bb tr '\n' ' '; echo
+      echo "== modprobe path"; bb cat p/sys/kernel/modprobe 2>&1
+      SW=/run/current-system/sw/bin
+      if [ ! -e www/modcheck.txt ] && [ -L \$R/run/booted-system ] && [ \$(bb cut -d. -f1 p/uptime) -gt 40 ]; then
+        bb chroot \$R \$SW/env PATH=\$SW \$SW/sh -c '
+          set -x
+          uname -r
+          cat /proc/sys/kernel/modules_disabled
+          readlink -f /run/booted-system/kernel /run/booted-system/kernel-modules
+          M=/run/booted-system/kernel-modules/lib/modules/\$(uname -r)
+          ls -la \$M
+          wc -l \$M/modules.dep \$M/modules.alias \$M/modules.builtin
+          grep -i nt36672 \$M/modules.builtin \$M/modules.dep \$M/modules.alias | head
+          find -L \$M -iname "*nt36672*" -o -iname "qrtr*"
+          modprobe --show-depends panel-tianma-nt36672
+          modprobe -v -v panel-tianma-nt36672; echo "modprobe exit=\$?"
+          ko=\$(find -L \$M -iname "panel-tianma-nt36672*" | head -1); [ -n "\$ko" ] && { insmod \$ko; echo "insmod exit=\$?"; }
+          cat /proc/modules
+          ls /sys/class/drm
+        ' > www/modcheck.txt 2>&1
+      fi
+      echo "== modcheck"; bb cat www/modcheck.txt
+      echo "== modprobe.log"; bb cat www/modprobe.log 2>&1
+      echo "== failed units"; bb chroot \$R /run/current-system/sw/bin/systemctl --failed --no-pager 2>&1 | bb head -30
+      echo "== ps";       bb ps 2>&1 | bb head -80
+      echo "== journal";  bb chroot \$R /run/current-system/sw/bin/journalctl -b --no-pager -o short-monotonic 2>&1 | bb tail -400
       echo "== dmesg";    bb dmesg 2>&1
-    } > \$L/www/report.new 2>&1
-    bb mv \$L/www/report.new \$L/www/report.txt
-    bb sleep 3
+    } > www/report.new 2>&1
+    bb mv www/report.new www/report.txt
+    bb sleep 5
   done
-) > \$L/hook.log 2>&1 &
+) > hook.log 2>&1 &
 exit 0
 EOF
 chmod 755 "$bin/dropbear"
@@ -86,6 +124,7 @@ hdr = bytearray(open(t + '/header', 'rb').read())
 kernel = open(t + '/kernel', 'rb').read()
 ramdisk = open(t + '/ramdisk.new.gz', 'rb').read()
 ps = struct.unpack('<I', hdr[36:40])[0]
+struct.pack_into('<I', hdr, 8, len(kernel))
 struct.pack_into('<I', hdr, 16, len(ramdisk))
 if extra.startswith('='):
     cmd = extra[1:].encode()          # "=ARGS" replaces the whole command line

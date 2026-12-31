@@ -14,6 +14,7 @@
 , ...
 }:
 
+
 let
   tag = "v7.0.0-sm8150";
 in
@@ -38,4 +39,16 @@ mobile-nixos.kernel-builder {
 
   isModular = true;
   isCompressed = "gz";
+
+  # The builder's depmod step does not produce an index with this 7.0 tree, so
+  # modules.dep / modules.alias were missing and nothing could be (auto)loaded,
+  # including the display panel driver (black screen). NixOS only re-runs
+  # depmod when several packages provide modules, so generate the index here.
+  postInstall = ''
+    for d in $out/lib/modules/*/; do
+      ${buildPackages.kmod}/bin/depmod -b $out -a "$(basename "$d")"
+    done
+    test -s $out/lib/modules/*/modules.dep
+    grep -q panel_tianma_nt36672 $out/lib/modules/*/modules.alias
+  '';
 }
