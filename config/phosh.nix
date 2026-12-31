@@ -17,5 +17,11 @@
 
   # Camera app that uses libcamera through PipeWire ("Kamera" in Phosh).
   # Megapixels from the Mobile NixOS example has no profile for this phone.
-  environment.systemPackages = [ pkgs.snapshot ];
+  environment.systemPackages = [ pkgs.snapshot pkgs.squeekboard ];
+
+  # On-screen keyboard on by default (otherwise there is no way to type, e.g.
+  # the Wi-Fi password, until it is switched on under Settings -> Accessibility).
+  programs.dconf.profiles.user.databases = [{
+    settings."org/gnome/desktop/a11y/applications".screen-keyboard-enabled = true;
+  }];
 }
